@@ -1,71 +1,74 @@
 # ICP Scoring & Lead Prioritization Engine
 
-A no-code GTM Engineering project built in Clay to source, clean, qualify, score, and prioritize a dataset of 200 U.S. chemical-manufacturing companies.
+> A no-code account qualification system built in Clay to score and prioritize a 200-company U.S. chemical-manufacturing dataset while preserving uncertainty for unassessed records.
 
-> **Project status:** Core workflow completed in Clay. Documentation and final evidence capture are the remaining portfolio tasks.
+## Overview
+The project converts a broad company list into a structured account-prioritization dataset. It combines firmographic filters, data-quality checks, a limited AI business-fit assessment and deterministic formula scoring.
 
-## Project overview
+The central design principle is **do not confuse missing qualification with poor fit**. Companies without an AI business-fit assessment remain in Review rather than being silently scored as disqualified.
 
-The goal was to create a repeatable company-level ICP scoring workflow that turns a raw company list into a prioritized account list.
+## Business problem
+A company list sourced from an industry filter can still contain businesses with different operating models and degrees of relevance. GTM teams need a transparent way to apply an ICP, inspect business fit, account for data completeness and decide which records deserve further research.
 
-The workflow uses:
-- **Clay** for company sourcing, data preparation, qualification, and formula-based scoring.
-- **Formula columns** for deterministic scoring and priority assignment.
-- **AI qualification on a limited 20-company sample** to assess business fit without consuming credits on the full dataset.
-
-This is a company-level prioritization project. It does not include contact sourcing or email enrichment.
-
-## Dataset and ICP
+## Target ICP and dataset
 
 | Attribute | Target |
 |---|---|
 | Geography | United States |
 | Industry | Chemical Manufacturing |
-| Employee size | 11–50 and 51–200 |
-| Dataset size | 200 companies |
+| Employee bands | 11–50 and 51–200 |
+| Dataset | 200 companies |
+| AI business-fit sample | 20 companies |
 
-The business-fit assessment aimed to distinguish actual chemical manufacturers, formulators, or developers from companies whose industry label or description alone did not establish that fit.
+## Solution architecture
 
-## Workflow
+~~~mermaid
+flowchart TD
+ A["Clay: Find Companies"] --> B["200 U.S. chemical manufacturers"]
+ B --> C["Preserve raw source table"]
+ C --> D["Clean names and normalize domains"]
+ D --> E["Duplicate and completeness checks"]
+ E --> F["AI business-fit assessment: 20-row sample"]
+ F --> G["Extract qualification status"]
+ G --> H["Formula-based score components"]
+ H --> I["Total ICP score"]
+ I --> J["Priority assignment"]
+ J --> K["High / Medium / Low / Review / Disqualified"]
+~~~
 
+## GTM workflow
 1. Source 200 U.S. chemical-manufacturing companies in Clay.
-2. Clean company names and normalize website domains.
-3. Check for duplicate normalized domains. The deduplication check returned zero duplicates.
-4. Audit important fields, retaining descriptions and LinkedIn company URLs for later review.
-5. Run AI qualification on a 20-company sample only.
-6. Extract the qualification status into a separate field.
-7. Create formula-based scoring columns.
-8. Calculate a total ICP score and assign a priority status.
-9. Review exceptions and preserve unassessed companies as Review rather than treating them as confirmed poor-fit accounts.
+2. Preserve the original source table and work in a separate table.
+3. Clean company names and normalize website domains.
+4. Check normalized domains for duplicates; the check returned zero duplicates.
+5. Review important company fields, including description and LinkedIn URL.
+6. Run AI business-fit qualification on 20 companies only.
+7. Convert qualification output into a structured business-fit score.
+8. Calculate the total ICP score using formula columns.
+9. Assign priority while keeping unassessed companies in Review.
+10. Review the final distribution and exceptions.
 
-See [the architecture diagrams](docs/architecture.md) and [the scoring methodology](docs/scoring-methodology.md).
+## Scoring methodology
 
-## Scoring model
-
-| Component | Maximum points | Rule |
+| Component | Maximum | Implemented rule |
 |---|---:|---|
-| Employee Size Score | 25 | 11–50 or 51–200 employees |
+| Employee Size Score | 25 | Target employee bands |
 | Industry Fit Score | 25 | Chemical Manufacturing |
 | Geography Score | 20 | United States |
-| Business Fit Score | 15 | Qualified = 15; Review = 7.5; Disqualified = 0; unassessed = blank |
-| Data Completeness Score | 15 | Name 3; normalized domain 4; description 3; LinkedIn URL 3; city and state 2 |
-| **Total ICP Score** | **100** | Sum of the five components |
+| Business Fit Score | 15 | Qualified 15; Review 7.5; Disqualified 0; unassessed blank |
+| Data Completeness Score | 15 | Name, domain, description, LinkedIn URL, city/state presence |
+| **Total** | **100** | Sum of component scores |
 
-### Priority rules
-
-- **High:** Total score ≥ 80, provided business fit is not Disqualified and is assessed.
-- **Medium:** Total score ≥ 60 and < 80, provided business fit is assessed and not Disqualified.
-- **Low:** Total score < 60, provided business fit is assessed and not Disqualified.
-- **Review:** Business fit is missing or not yet assessed.
-- **Disqualified:** Business Fit Score = 0.
-
-A blank Business Fit Score is not treated as zero. This prevents unassessed companies from being mislabeled as poor-fit leads.
+### Priority logic
+- **High:** total score ≥ 80 for assessed, non-disqualified records.
+- **Medium:** total score ≥ 60 and below 80 for assessed, non-disqualified records.
+- **Low:** below 60 for assessed, non-disqualified records.
+- **Review:** business fit not assessed.
+- **Disqualified:** Business Fit Score is 0.
 
 ## Results
 
-Final counts reported from the Clay table:
-
-| Priority status | Companies |
+| Priority | Companies |
 |---|---:|
 | High | 19 |
 | Medium | 0 |
@@ -74,51 +77,38 @@ Final counts reported from the Clay table:
 | Disqualified | 1 |
 | **Total** | **200** |
 
-Additional observations:
-- 20 companies received AI qualification.
-- 180 companies were not AI-qualified and remain in Review.
-- One AI-qualified company was classified as Disqualified.
-- The 19 High-priority companies are the assessed, non-disqualified companies meeting the score threshold.
+Twenty companies received AI qualification. The remaining 180 were not assessed and remain in Review. One assessed company was disqualified; 19 assessed companies were High priority.
 
-## Important limitations
+## What makes the system useful
+- Makes ICP criteria explicit.
+- Separates deterministic firmographic scoring from AI-assisted business-fit assessment.
+- Keeps unassessed records distinct from confirmed poor-fit records.
+- Makes scoring rules explainable and auditable.
+- Supports staged enrichment under a limited credit budget.
 
-1. **Limited AI sample:** AI qualification was run on 20 companies, not all 200. The 180 Review records are not confirmed poor-fit accounts; they need further business-fit assessment.
-2. **Scoring distribution:** Employee size, industry, and geography scores are the same for all 200 records because the dataset was sourced using those ICP filters. These dimensions validate the filters but do not differentiate companies within this dataset.
-3. **Data completeness:** All records received 15/15 in the implemented completeness formula. This indicates the checked fields were populated according to that formula; it does not independently validate their accuracy.
-4. **Company-level scope:** No decision-maker sourcing, contact enrichment, or email verification is included in this project.
-5. **Manual exception handling:** One qualification status was entered manually as Review after inspecting the original AI response because its extraction cell was out of date.
-
-## Repository structure
-
-```text
-icp-scoring-lead-prioritization/
-├── README.md
-├── docs/
-│   ├── architecture.md
-│   ├── scoring-methodology.md
-│   └── publishing-checklist.md
-├── assets/
-│   ├── canva-carousel.md
-│   └── screenshots/
-│       └── README.md
-└── linkedin-announcement.md
-```
+## Limitations and assumptions
+- AI qualification covered 20 of 200 companies, not the full dataset.
+- The 180 Review companies are unassessed, not confirmed poor-fit accounts.
+- Size, industry and geography scores were identical across the dataset because the source filters already constrained those attributes. They therefore do not differentiate accounts within this cohort.
+- The data-completeness formula measures field presence, not factual accuracy.
+- No contact sourcing, email enrichment or outreach campaign was included.
+- The score is a prioritization aid, not a validated prediction of purchase intent or revenue.
 
 ## Tools
+Clay for sourcing, cleanup, AI qualification and formula scoring; Mermaid for architecture; GitHub for documentation; Canva and LinkedIn for portfolio communication.
 
-- Clay
-- Mermaid
-- GitHub
-- Canva
-- LinkedIn
+## Repository guide
+- [Architecture](architecture.md)
+- [Scoring methodology](scoring-methodology.md)
+- [Decision logic](docs/decision-logic.md)
+- [Publishing checklist](publishing-checklist.md)
 
-## Portfolio takeaway
-
-This project demonstrates a practical no-code GTM workflow: structured company sourcing, data normalization, transparent ICP scoring, limited-sample AI qualification, exception handling, and account prioritization.
-
-The key design decision was to preserve uncertainty: companies without a business-fit assessment remain in **Review** rather than being assigned an unsupported score.
+## Future improvements
+1. Expand business-fit research beyond the initial 20-company sample.
+2. Add explicit evidence/source fields to qualification records.
+3. Review whether scoring weights differentiate accounts effectively.
+4. Add exclusion reasons and manual-review outcomes.
+5. Connect qualified accounts to persona discovery and CRM handoff.
 
 ---
-
-**Author:** Kunal Jagtap  
 **Project:** GTM Engineering Portfolio — Project 02
